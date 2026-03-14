@@ -1,0 +1,367 @@
+Codigo main 
+
+Private Sub Worksheet_Activate()
+
+Cells(1, 2).Select
+
+End Sub
+
+Private Sub Worksheet_SelectionChange(ByVal Target As Range)
+
+On Error Resume Next
+
+If Target = "Execute" Then
+    main
+    Cells(1, 2).Select
+End If
+
+
+End Sub
+
+
+
+Codigo ThisWorkbook 
+Private Sub Workbook_Open()
+
+Sheets("Entrada").Visible = False
+Sheets("Salida").Visible = False
+Sheets("Main").Select
+
+Range("B10") = ""
+End Sub
+
+
+Codigo modulo 1
+Option Explicit
+
+Dim renEntrada As Integer
+Dim x As Integer
+Dim strAcuse As String
+Dim renSalida As Integer
+Dim archivo As String
+Dim y As Integer
+Dim z As Integer
+Dim b400 As Boolean
+Dim colCostos As Integer
+Dim montos As Double
+Dim RUTA As String
+
+Public Sub main()
+
+Sheets("Entrada").Visible = True
+Sheets("Entrada").Cells.ClearContents
+
+RUTA = ActiveWorkbook.Path
+    Range("B10") = ""
+
+cargaentrada
+
+'Traspasa encabezados y valores constantes
+headings
+
+''Traspasa datos generales de cada orden
+generales
+
+Application.DisplayAlerts = False
+
+salida
+Application.DisplayAlerts = True
+
+End Sub
+Public Sub generales()
+
+Dim maxCrossDock As Integer
+
+Sheets("Entrada").Select
+
+renSalida = 1
+
+For x = 2 To renEntrada
+
+    'Si el acuse en col A es diferente al anterior, es un nuevo acuse
+    If Cells(x, 1) <> Cells(x - 1, 1) And Cells(x, 1) <> "" Then
+        renSalida = renSalida + 1
+        Sheets("Salida").Cells(renSalida, 6) = Cells(x, 1) 'Bill of Lading
+        Sheets("Salida").Cells(renSalida, 7) = Cells(x, 3) 'Purchase Order Number
+        Sheets("Salida").Cells(renSalida, 13) = Cells(x, 1) 'Tracking Number
+        Sheets("Salida").Cells(renSalida, 75) = Cells(x, 3) 'Sales Order Number
+        Sheets("Salida").Cells(renSalida, 75) = Cells(x, 3) 'Sales Order Number
+        Sheets("Salida").Cells(renSalida, 48) = Cells(x, 28) 'Consignee company
+        
+        'country
+        Sheets("Salida").Cells(renSalida, 31) = Cells(x, 29) 'Consignee company
+        Sheets("Salida").Cells(renSalida, 39) = Cells(x, 29) 'Consignee company
+        Sheets("Salida").Cells(renSalida, 47) = Cells(x, 29) 'Consignee company
+        Sheets("Salida").Cells(renSalida, 55) = Cells(x, 29) 'Consignee company
+        
+        
+        
+        
+        'Dirección
+            'Consignee - Address 1 , col 50
+                Sheets("Salida").Cells(renSalida, 50) = Cells(x, 27)
+                
+'            'Consignee - Address 2, col 51
+'                Sheets("Salida").Cells(renSalida, 51) = Cells(x, 1)
+            
+            
+            'Consignee - City, col 52
+                Sheets("Salida").Cells(renSalida, 52) = Cells(x, 26)
+            
+            
+            'Consignee - State/Province, col53
+                Sheets("Salida").Cells(renSalida, 53) = Cells(x, 25)
+            
+            
+            'Consignee - Zip/Postal Code, col 54
+                Sheets("Salida").Cells(renSalida, 54) = Cells(x, 24)
+            
+
+        
+        For y = x + 1 To renEntrada      'Busca el fin de la orden
+        
+            If Cells(y, 1) <> Cells(y - 1, 1) And Cells(x, 1) <> "" Then 'Fin de la orden
+                Exit For
+            End If
+        Next y
+        
+            
+                b400 = False
+                colCostos = 88
+                montos = 0
+                
+                For z = x To y - 1
+                
+                    montos = montos + Cells(z, 15)
+                    If Cells(z, 23) = 400 Then
+                        b400 = True
+                        
+                        'Traspasa valores de código 400
+                        
+                        z = z
+                        Sheets("Salida").Cells(renSalida, 56) = Cells(z, 21) 'ServiceLevel
+                        Sheets("Salida").Cells(renSalida, 58) = Cells(z, 22) 'Equipment type
+                        Sheets("Salida").Cells(renSalida, 61) = Cells(z, 14) 'Pieces
+                        Sheets("Salida").Cells(renSalida, 86) = Cells(z, 15) 'Freight Charge
+                        
+                    Else 'Otros cargos
+                        Sheets("Salida").Cells(renSalida, colCostos) = Cells(z, 23) 'Charge code
+                        Sheets("Salida").Cells(renSalida, colCostos + 1) = Cells(z, 10) 'Charge description
+                        Sheets("Salida").Cells(renSalida, colCostos + 2) = Round(Cells(z, 15).Value, 2) 'Charge amount
+                        
+                        'Excepción cuando col M=1 o 1.5
+'                        If Cells(z, 13) = 1 Or Cells(z, 13) = 1.5 Then
+''                            Sheets("Salida").Cells(renSalida, colCostos + 3) = Cells(z, 13) 'Charge qty
+'
+'                        Else
+                           Sheets("Salida").Cells(renSalida, colCostos + 3) = Cells(z, 14) 'Charge qty
+'
+'                        End If
+                        
+                        'Excepción para Air Tickets, Taxis y Buses Tickets
+                            'SI el Charge Description es: Air tickets expenses, Taxis, Buses Tickets & Transportation Expenses
+                            'Colocar en la columna Charge Quantity el siguiente dato calculado :  del File de Entrada multiplicar el valor en "Factor" * "Qty"
+                                
+                            If Cells(z, 10) = "Taxis" Or Cells(z, 10) = "Air tickets expenses" Or Cells(z, 10) = "Buses Tickets & Transportation Expenses" Then
+                            
+                                Sheets("Salida").Cells(renSalida, colCostos + 3) = Cells(z, 13) * Cells(z, 14)  'Charge qty
+                            
+                            End If
+                            
+                            
+                        
+                        colCostos = colCostos + 4
+                        
+                    End If
+                    
+                    
+                    
+                Next z
+                
+                
+                'Agrega al final código 750, VAT
+                        Sheets("Salida").Cells(renSalida, colCostos) = 750 'Charge code
+                        Sheets("Salida").Cells(renSalida, colCostos + 1) = "VAT" 'Charge description
+                        
+                        Sheets("Salida").Cells(renSalida, colCostos + 2) = Round((montos * 0.16), 2) 'Charge amount
+                        
+                        Sheets("Salida").Cells(renSalida, colCostos + 3) = 1 'Charge qty
+                    colCostos = colCostos + 4
+                    
+                'Agrega retención si hay código 400
+                
+                If b400 Then
+'                        Sheets("Salida").Cells(renSalida, colCostos) = "RAH" 'Charge code
+'                        Sheets("Salida").Cells(renSalida, colCostos + 1) = "4% VAT Tax Retention" 'Charge description
+'                        Sheets("Salida").Cells(renSalida, colCostos + 2) = -0.04 * Sheets("Salida").Cells(renSalida, 86)  'Charge amount
+'
+'
+'                        Sheets("Salida").Cells(renSalida, colCostos + 3) = 1 'Charge qty
+                
+                Else
+                
+                        Sheets("Salida").Cells(renSalida, 56) = Cells(x, 21) 'ServiceLevel
+                        Sheets("Salida").Cells(renSalida, 58) = Cells(x, 22) 'Equipment type
+                        Sheets("Salida").Cells(renSalida, 61) = Cells(x, 14) 'Pieces
+                
+                End If
+                
+                
+                
+                    
+            
+            
+        
+        
+    End If
+
+
+Next x
+
+
+'    'formatea charge amount a dos dígitos
+'    Sheets("Salida").Select
+'
+'        Range("CL:CL,CP:CP,CT:CT,CX:CX,DB:DB,DF:DF,DJ:DJ,DN:DN,DR:DR,DV:DV,DZ:DZ,ED:ED").NumberFormat = "0.00"
+        
+    'Formatea zipcodes
+     Columns("BB:BB").Select
+    Selection.NumberFormat = "@"
+   
+    
+    For x = 2 To renSalida
+    
+        If Len(Cells(x, 54)) > 0 And Len(Cells(x, 54)) < 5 Then
+        
+'            Cells(x, 54).Select
+            
+            Cells(x, 54) = "0" & Cells(x, 54)
+            
+            x = x
+            
+        End If
+        
+    Next x
+
+    'IGUALA COLUMNAS BI Y CM
+
+        'Columnas BI y CM deben tener el mismo valor, colocar el valor mayor en ambas columnas para los casos en que Charge Description sea Cross Dock ( solo hay 2 conceptos los cuales son : Cross Dock Box IN   y Cross Dock Box OUT  )
+    
+            For x = 2 To renSalida
+            
+                If Left(Cells(x, 89), 5) = "Cross" Then
+                
+                    maxCrossDock = Application.WorksheetFunction.Max(Cells(x, 61), Cells(x, 91))
+                    Cells(x, 61) = maxCrossDock
+                    
+                    Cells(x, 91) = maxCrossDock
+                End If
+                
+            Next x
+    
+    
+    
+Sheets("Entrada").Visible = False
+
+    Sheets("Salida").Rows(renSalida + 1 & ":5000").ClearContents
+
+
+End Sub
+
+
+Public Sub cargaentrada()
+
+'CARGA Y TRASPASA
+
+archivo = Application.GetOpenFilename("Todos los archivos., *.*")
+
+    Workbooks.Open fileName:=archivo
+
+    Cells.Copy Workbooks("Macro Trax Plano.xlsm").Sheets("Entrada").Range("A1")
+'
+ActiveWorkbook.Close
+
+
+'Ajusta textos
+    Sheets("Entrada").Select
+renEntrada = Range("a1000000").End(xlUp).Row
+
+    Columns("K:K").Select
+    Selection.Insert Shift:=xlToRight, CopyOrigin:=xlFormatFromLeftOrAbove
+    Range("K2:k" & renEntrada) = _
+        "=IFERROR(RIGHT(RC[-1],LEN(RC[-1])-FIND("","",RC[-1])),RC[-1])"
+    Columns("K:K").Select
+    Selection.Copy
+    Selection.PasteSpecial Paste:=xlPasteValues, Operation:=xlNone, SkipBlanks _
+        :=False, Transpose:=False
+    Application.CutCopyMode = False
+    Range("J1").Select
+    Selection.Cut Destination:=Range("K1")
+    Columns("J:J").Select
+    Selection.Delete Shift:=xlToLeft
+
+End Sub
+
+Public Sub headings()
+
+
+Sheets("Salida").Visible = True
+Sheets("Salida").Cells.ClearContents
+
+Sheets("Encabezados").Visible = True
+    Sheets("Encabezados").Select
+    Rows("1:2").Copy Sheets("Salida").Range("A1")
+Sheets("Encabezados").Visible = False
+Sheets("Salida").Select
+
+    Rows("2:2").Copy
+    Range("A3:A2000").Select
+    ActiveSheet.Paste
+    Application.CutCopyMode = False
+
+
+End Sub
+
+
+Public Sub salida()
+
+Dim fileName As String
+
+fileName = Sheets("Salida").Range("F2")
+
+    Sheets("Salida").Select
+    Sheets("Salida").Copy
+    ActiveWorkbook.SaveAs fileName:= _
+        RUTA & "\" & fileName & ".xlsx" _
+        , FileFormat:=xlOpenXMLWorkbook, CreateBackup:=False
+    ActiveWindow.Close
+    Sheets("Salida").Visible = False
+    Range("B10") = RUTA & "\" & fileName & ".xlsx"
+
+End Sub
+
+
+Codigo modulo 2
+Sub Macro1()
+'
+' Macro1 Macro
+'
+
+'
+End Sub
+Sub Macro2()
+'
+' Macro2 Macro
+'
+
+'
+    Columns("BB:BB").Select
+    Selection.NumberFormat = "@"
+End Sub
+Sub Macro3()
+'
+' Macro3 Macro
+'
+
+'
+End Sub
