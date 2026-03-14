@@ -555,6 +555,10 @@
     }
     .results-table th { position: relative; }
     table.results-table.resizing { cursor: col-resize; user-select: none; }
+    .col-resize-guide {
+        position: fixed; width: 2px; background: var(--primary-blue);
+        pointer-events: none; z-index: 9999; opacity: 0.6;
+    }
 
     /* ── Column sort ─────────────────────────────────────────────────────── */
     th.sortable { cursor: pointer; user-select: none; position: relative; padding-right: 1.1rem !important; }
@@ -569,21 +573,24 @@
     /* ── Editable state cells ──────────────────────────────────────────────── */
     .editable-state { cursor: pointer; position: relative; }
     .editable-state:hover { background: #EFF6FF !important; }
-    .cell-edit-icon {
-        display: none;
+    /* Edit icon via CSS pseudo-element (avoids 2000+ <i> elements in DOM) */
+    .editable-state::after, .editable-zip::after, .editable-city::after {
+        content: '\f303'; /* fa-pen */
+        font-family: 'Font Awesome 6 Free';
+        font-weight: 900;
         font-size: 0.58rem;
         color: var(--primary-blue);
         margin-left: 0.3rem;
         vertical-align: middle;
-        opacity: 0.7;
+        opacity: 0;
+        transition: opacity 0.1s;
     }
-    .editable-state:hover .cell-edit-icon { display: inline; }
+    .editable-state:hover::after, .editable-zip:hover::after, .editable-city:hover::after { opacity: 0.7; }
     td.cell-modified { background: #FFFBEB !important; }
     .cell-value.is-modified { color: #92400E; font-weight: 600; }
 
     /* ── Zip/Postal Code flags & tooltip ────────────────────────────────── */
     .editable-zip { cursor: pointer; position: relative; }
-    .editable-zip:hover .cell-edit-icon { display: inline; }
     td.zip-mismatch-state { background: #FFF3E0 !important; }
     td.zip-not-found      { background: #FCE4EC !important; }
     .zip-flag-badge {
@@ -594,13 +601,10 @@
     .badge-zip-mismatch { background: #FB8C00; color: #fff; }
     .badge-zip-not-found { background: #E53935; color: #fff; }
 
-    /* Zip tooltip */
+    /* Zip tooltip (positioned via JS with fixed positioning) */
     .zip-tooltip {
         display: none;
-        position: absolute;
-        bottom: calc(100% + 6px);
-        left: 50%;
-        transform: translateX(-50%);
+        position: fixed;
         background: #1F2937;
         color: #F9FAFB;
         border-radius: 8px;
@@ -609,20 +613,20 @@
         line-height: 1.45;
         width: max-content;
         max-width: 520px;
-        z-index: 50;
+        z-index: 9999;
         box-shadow: 0 4px 16px rgba(0,0,0,0.22);
         pointer-events: none;
     }
     .zip-tooltip::after {
         content: '';
         position: absolute;
-        top: 100%;
         left: 50%;
         transform: translateX(-50%);
         border: 5px solid transparent;
-        border-top-color: #1F2937;
     }
-    .editable-zip:hover .zip-tooltip { display: block; pointer-events: auto; }
+    .zip-tooltip.tt-above::after { top: 100%; border-top-color: #1F2937; }
+    .zip-tooltip.tt-below::after { bottom: 100%; border-bottom-color: #1F2937; }
+    /* tooltip show/hide controlled by JS (floatingTip) */
     .zip-tooltip .zip-tt-label { color: #9CA3AF; font-size: 0.62rem; text-transform: uppercase; letter-spacing: .04em; }
     .zip-tooltip .zip-tt-val { color: #fff; font-weight: 600; }
     .zip-tooltip .zip-tt-row { margin-bottom: 2px; }
@@ -700,7 +704,7 @@
 
     /* ── City flags ────────────────────────────────────────────────────────── */
     .editable-city { cursor: pointer; position: relative; }
-    .editable-city:hover .cell-edit-icon { display: inline; }
+    /* edit icon handled by ::after pseudo-element */
     td.city-ambiguous  { background: #FFF3E0 !important; }   /* naranja suave */
     td.city-not-found  { background: #FCE4EC !important; }   /* rojo suave */
     td.city-exception  { background: #FFFDE7 !important; }   /* amarillo suave */
@@ -1160,10 +1164,12 @@
         });
 
         // Listeners de filtros por columna
+        let _colFilterTimer = null;
         tableHead.querySelectorAll('.col-filter-input').forEach(input => {
             input.addEventListener('input', function () {
                 colFilters[+this.dataset.col] = this.value.trim().toLowerCase();
-                applyFilters();
+                clearTimeout(_colFilterTimer);
+                _colFilterTimer = setTimeout(applyFilters, 150);
             });
         });
 
@@ -1218,26 +1224,15 @@
                     const badges  = { ambiguous: '<span class="city-flag-badge badge-ambiguous">Ambiguo</span>', 'not-found': '<span class="city-flag-badge badge-not-found">Sin match</span>', exception: '<span class="city-flag-badge badge-exception">Manual</span>' };
                     const badge   = badges[flag] || '';
                     const opts    = cityOptions[idx] ? ` data-opts="${escHtml(JSON.stringify(cityOptions[idx]))}"` : '';
-                    bodyHtml += `<td data-col="${ci}" data-colkey="51" data-val="${escHtml(raw)}" data-flag="${flag}" class="editable-city${flagCss ? ' '+flagCss : ''}"${opts}><span class="cell-value">${escHtml(raw)}</span>${badge}<i class="fa-solid fa-pen cell-edit-icon"></i></td>`;
+                    bodyHtml += `<td data-col="${ci}" data-colkey="51" data-val="${escHtml(raw)}" data-flag="${flag}" class="editable-city${flagCss ? ' '+flagCss : ''}"${opts}><span class="cell-value">${escHtml(raw)}</span>${badge}</td>`;
                 } else if (key === 52) { // Consignee - State/Province (editable)
-                    bodyHtml += `<td data-col="${ci}" data-colkey="${key}" data-val="${escHtml(raw)}" class="editable-state"><span class="cell-value">${escHtml(raw)}</span><i class="fa-solid fa-pen cell-edit-icon"></i></td>`;
+                    bodyHtml += `<td data-col="${ci}" data-colkey="${key}" data-val="${escHtml(raw)}" class="editable-state"><span class="cell-value">${escHtml(raw)}</span></td>`;
                 } else if (key === 53) { // Consignee - Zip/Postal Code (editable + tooltip + flags)
                     const zf = zipFlags[idx] || 'empty';
-                    const zi = zipInfo[idx] || null;
                     const flagCss = { mismatch_state: 'zip-mismatch-state', not_found: 'zip-not-found' }[zf] || '';
-                    const badges = {
-                        mismatch_state: '<span class="zip-flag-badge badge-zip-mismatch">Edo?</span>',
-                        not_found:      '<span class="zip-flag-badge badge-zip-not-found">CP no encontrado</span>',
-                    };
-                    const badge = badges[zf] || '';
-                    // Tooltip con info del CP
-                    let tooltipHtml = '';
-                    if (zi && (zi.estados || []).length > 0) {
-                        tooltipHtml = `<div class="zip-tooltip">${buildZipTooltipInner(zi, zf)}</div>`;
-                    } else if (zf === 'not_found') {
-                        tooltipHtml = '<div class="zip-tooltip"><div class="zip-tt-warn"><i class="fa-solid fa-triangle-exclamation"></i> CP no encontrado en catálogo</div></div>';
-                    }
-                    bodyHtml += `<td data-col="${ci}" data-colkey="53" data-val="${escHtml(raw)}" data-zipflag="${zf}" class="editable-zip${flagCss ? ' '+flagCss : ''}"><span class="cell-value">${escHtml(raw)}</span>${badge}${tooltipHtml}<i class="fa-solid fa-pen cell-edit-icon"></i></td>`;
+                    const badge = { mismatch_state: '<span class="zip-flag-badge badge-zip-mismatch">Edo?</span>', not_found: '<span class="zip-flag-badge badge-zip-not-found">CP no encontrado</span>' }[zf] || '';
+                    // Tooltip is created lazily on first hover (see lazyZipTooltip)
+                    bodyHtml += `<td data-col="${ci}" data-colkey="53" data-val="${escHtml(raw)}" data-zipflag="${zf}" class="editable-zip${flagCss ? ' '+flagCss : ''}"><span class="cell-value">${escHtml(raw)}</span>${badge}</td>`;
                 } else {
                     bodyHtml += `<td data-col="${ci}" data-val="${escHtml(raw)}">${escHtml(raw)}</td>`;
                 }
@@ -1247,16 +1242,111 @@
 
         tableBody.innerHTML = bodyHtml;
 
-        tableBody.querySelectorAll('.row-check').forEach(cb => {
-            cb.addEventListener('change', function () {
-                this.closest('tr').classList.toggle('row-selected', this.checked);
-                updateSelectedCount();
-            });
-        });
-
         // Column resize: capture natural widths then enable fixed layout
         initColumnResize();
     }
+
+    // ── Delegated checkbox handler (replaces 783 individual listeners) ────
+    tableBody.addEventListener('change', function (e) {
+        if (e.target.classList.contains('row-check')) {
+            e.target.closest('tr').classList.toggle('row-selected', e.target.checked);
+            updateSelectedCount();
+        }
+    });
+
+    // ── Floating tooltip (single reusable element, position: fixed) ─────
+    const floatingTip = document.createElement('div');
+    floatingTip.className = 'zip-tooltip';
+    document.body.appendChild(floatingTip);
+    let _tipActiveTd = null;
+
+    function positionTooltip(td) {
+        const rect = td.getBoundingClientRect();
+        floatingTip.style.display = 'block';
+        // Measure tooltip size
+        const tw = floatingTip.offsetWidth;
+        const th = floatingTip.offsetHeight;
+        const gap = 8;
+
+        // Decide above vs below
+        const spaceAbove = rect.top;
+        const spaceBelow = window.innerHeight - rect.bottom;
+        let top;
+        if (spaceAbove >= th + gap || spaceAbove >= spaceBelow) {
+            top = rect.top - th - gap;
+            floatingTip.classList.add('tt-above');
+            floatingTip.classList.remove('tt-below');
+        } else {
+            top = rect.bottom + gap;
+            floatingTip.classList.add('tt-below');
+            floatingTip.classList.remove('tt-above');
+        }
+
+        // Horizontal: center on cell, clamp to viewport
+        let left = rect.left + rect.width / 2 - tw / 2;
+        left = Math.max(4, Math.min(left, window.innerWidth - tw - 4));
+
+        // Clamp vertical too
+        top = Math.max(4, Math.min(top, window.innerHeight - th - 4));
+
+        floatingTip.style.top  = top + 'px';
+        floatingTip.style.left = left + 'px';
+    }
+
+    function showTooltipFor(td) {
+        const idx = parseInt(td.closest('tr').dataset.idx);
+        const zi  = zipInfo[idx];
+        const zf  = td.dataset.zipflag || 'empty';
+
+        let html = '';
+        if (zi && (zi.estados || []).length > 0) {
+            html = buildZipTooltipInner(zi, zf);
+        } else if (zf === 'not_found') {
+            html = '<div class="zip-tt-warn"><i class="fa-solid fa-triangle-exclamation"></i> CP no encontrado en catálogo</div>';
+        }
+        if (!html) { hideTooltip(); return; }
+
+        floatingTip.innerHTML = html;
+        floatingTip.style.pointerEvents = 'auto';
+        _tipActiveTd = td;
+        positionTooltip(td);
+    }
+
+    function hideTooltip() {
+        floatingTip.style.display = 'none';
+        floatingTip.innerHTML = '';
+        _tipActiveTd = null;
+    }
+
+    tableBody.addEventListener('mouseenter', function (e) {
+        const td = e.target.closest('.editable-zip');
+        if (!td || td === _tipActiveTd) return;
+        showTooltipFor(td);
+    }, true);
+
+    tableBody.addEventListener('mouseleave', function (e) {
+        const td = e.target.closest('.editable-zip');
+        if (!td) return;
+        // Small delay to allow moving mouse into the tooltip itself
+        setTimeout(() => {
+            if (!floatingTip.matches(':hover') && !td.matches(':hover')) {
+                hideTooltip();
+            }
+        }, 80);
+    }, true);
+
+    floatingTip.addEventListener('mouseleave', function () {
+        setTimeout(() => {
+            if (_tipActiveTd && !_tipActiveTd.matches(':hover') && !floatingTip.matches(':hover')) {
+                hideTooltip();
+            }
+        }, 80);
+    });
+
+    // Hide tooltip on scroll so it doesn't float detached
+    document.querySelector('.table-wrapper').addEventListener('scroll', function () {
+        if (_tipActiveTd) hideTooltip();
+    });
 
     // ── Column resize ────────────────────────────────────────────────────────
     function initColumnResize() {
@@ -1285,26 +1375,50 @@
                 handle.className = 'col-resize-handle';
                 th.appendChild(handle);
 
-                let startX, startW;
-
                 handle.addEventListener('mousedown', function (e) {
                     e.preventDefault();
-                    e.stopPropagation(); // don't trigger sort
-                    startX = e.pageX;
-                    startW = th.offsetWidth;
+                    e.stopPropagation();
+                    const startX = e.clientX;
+                    const startW = th.offsetWidth;
+                    let pendingW = startW;
                     handle.classList.add('active');
                     table.classList.add('resizing');
 
+                    // Fixed-position guide line appended to body (zero table interaction)
+                    const thRect = th.getBoundingClientRect();
+                    const wrapper = table.closest('.table-wrapper');
+                    const wrapRect = wrapper.getBoundingClientRect();
+                    const guide = document.createElement('div');
+                    guide.className = 'col-resize-guide';
+                    guide.style.top = wrapRect.top + 'px';
+                    guide.style.height = wrapRect.height + 'px';
+                    guide.style.left = (thRect.right) + 'px';
+                    document.body.appendChild(guide);
+
+                    const baseLeft = thRect.left;
+                    let rafId = 0;
                     function onMove(ev) {
-                        const diff = ev.pageX - startX;
-                        const newW = Math.max(50, startW + diff);
-                        th.style.width = newW + 'px';
+                        pendingW = Math.max(50, startW + (ev.clientX - startX));
+                        if (!rafId) {
+                            rafId = requestAnimationFrame(() => {
+                                guide.style.left = (baseLeft + pendingW) + 'px';
+                                rafId = 0;
+                            });
+                        }
                     }
                     function onUp() {
-                        handle.classList.remove('active');
-                        table.classList.remove('resizing');
                         document.removeEventListener('mousemove', onMove);
                         document.removeEventListener('mouseup', onUp);
+                        guide.remove();
+                        handle.classList.remove('active');
+                        table.classList.remove('resizing');
+                        // Detach tbody, apply width, reattach — single fast reflow
+                        const tbody = table.querySelector('tbody');
+                        const parent = tbody.parentNode;
+                        const next = tbody.nextSibling;
+                        parent.removeChild(tbody);
+                        th.style.width = pendingW + 'px';
+                        parent.insertBefore(tbody, next);
                     }
                     document.addEventListener('mousemove', onMove);
                     document.addEventListener('mouseup', onUp);
@@ -1314,9 +1428,11 @@
     }
 
     // ── Search global + filtros por columna ────────────────────────────────
+    let _filterTimer = null;
     tableSearch.addEventListener('input', function () {
         searchClear.classList.toggle('visible', this.value.trim().length > 0);
-        applyFilters();
+        clearTimeout(_filterTimer);
+        _filterTimer = setTimeout(applyFilters, 150);
     });
 
     searchClear.addEventListener('click', function () {
@@ -1550,21 +1666,24 @@
     }
 
     // ── City / State / Zip cell click delegation ───────────────────────────
-    tableBody.addEventListener('click', function (e) {
-        // Handle expand colonias click inside tooltip
+    // Handle expand colonias inside floating tooltip
+    floatingTip.addEventListener('click', function (e) {
         const expandBtn = e.target.closest('[data-action="expand-colonias"]');
         if (expandBtn) {
             e.stopPropagation();
-            const allColonias = expandBtn.closest('.zip-tooltip').querySelector('.zip-tt-all-colonias');
+            const allColonias = floatingTip.querySelector('.zip-tt-all-colonias');
             if (allColonias) {
                 if (!expandBtn.dataset.originalText) expandBtn.dataset.originalText = expandBtn.textContent;
                 const isVisible = allColonias.classList.contains('visible');
                 allColonias.classList.toggle('visible');
                 expandBtn.textContent = isVisible ? expandBtn.dataset.originalText : '(ocultar)';
+                // Reposition after size change
+                if (_tipActiveTd) positionTooltip(_tipActiveTd);
             }
-            return;
         }
+    });
 
+    tableBody.addEventListener('click', function (e) {
         const tdCity  = e.target.closest('.editable-city');
         const tdState = e.target.closest('.editable-state');
         const tdZip   = e.target.closest('.editable-zip');
@@ -1800,18 +1919,7 @@
             if (cellVal) cellVal.after(badge);
         }
 
-        // Update tooltip warning
-        const tooltip = tdZip.querySelector('.zip-tooltip');
-        if (tooltip) {
-            const oldWarn = tooltip.querySelector('.zip-tt-warn');
-            if (oldWarn) oldWarn.remove();
-            if (newFlag === 'mismatch_state') {
-                const warn = document.createElement('div');
-                warn.className = 'zip-tt-warn';
-                warn.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> Posible incidencia con datos de la fila';
-                tooltip.appendChild(warn);
-            }
-        }
+        // Tooltip is floating and regenerates on hover — no DOM update needed here
     }
 
     // ── City edit modal ───────────────────────────────────────────────────────
@@ -2073,7 +2181,7 @@
             batch.push({ rowIdx: idx, colKey, oldVal, newVal });
             setCellValue(idx, colKey, newVal);
 
-            // Update the zip info from the selected result for visual feedback
+            // Update the zip info from the selected result
             const selectedItem = zipResultsList.querySelector('.zip-result-item.is-selected');
             if (selectedItem) {
                 const asentamientos = selectedItem.dataset.asentamientos ? JSON.parse(selectedItem.dataset.asentamientos) : [];
@@ -2083,23 +2191,15 @@
                     municipios:    [selectedItem.dataset.municipio],
                     asentamientos: asentamientos,
                 };
-                const tooltipContent = buildZipTooltipInner(zipInfo[idx], 'ok');
-                const tooltipEl = td.querySelector('.zip-tooltip');
-                if (tooltipEl) {
-                    tooltipEl.innerHTML = tooltipContent;
-                } else {
-                    const newTooltip = document.createElement('div');
-                    newTooltip.className = 'zip-tooltip';
-                    newTooltip.innerHTML = tooltipContent;
-                    td.insertBefore(newTooltip, td.querySelector('.cell-edit-icon'));
-                }
 
-                // Remove incident flags since user explicitly chose this CP
+                // Clear old flags first, then re-validate against current state
                 td.classList.remove('zip-mismatch-state', 'zip-not-found');
                 const oldBadge = td.querySelector('.zip-flag-badge');
                 if (oldBadge) oldBadge.remove();
                 td.dataset.zipflag = 'ok';
                 zipFlags[idx] = 'ok';
+                // Re-validate: compare new ZIP's estados against the row's state
+                revalidateZipFlag(idx);
             }
         });
 
@@ -2122,8 +2222,8 @@
         redoStack.push(batch);
         rebuildCellOverrides();
         batch.forEach(({ rowIdx, colKey }) => updateCellVisual(rowIdx, colKey));
-        // Re-validate zip if state was changed
-        batch.forEach(({ rowIdx, colKey }) => { if (colKey === 52) revalidateZipFlag(rowIdx); });
+        // Re-validate zip if state or zip was changed
+        batch.forEach(({ rowIdx, colKey }) => { if (colKey === 52 || colKey === 53) revalidateZipFlag(rowIdx); });
         updateUndoRedoBtns();
     });
 
@@ -2134,8 +2234,8 @@
         undoStack.push(batch);
         rebuildCellOverrides();
         batch.forEach(({ rowIdx, colKey }) => updateCellVisual(rowIdx, colKey));
-        // Re-validate zip if state was changed
-        batch.forEach(({ rowIdx, colKey }) => { if (colKey === 52) revalidateZipFlag(rowIdx); });
+        // Re-validate zip if state or zip was changed
+        batch.forEach(({ rowIdx, colKey }) => { if (colKey === 52 || colKey === 53) revalidateZipFlag(rowIdx); });
         updateUndoRedoBtns();
     });
 
