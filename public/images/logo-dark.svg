@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 100">
+  <!-- TMS Letters - Dark for light backgrounds -->
+  <!-- T -->
+  <rect x="10" y="10" width="80" height="16" fill="#1A1A2E"/>
+  <rect x="38" y="10" width="16" height="70" fill="#1A1A2E"/>
+  <!-- M -->
+  <rect x="100" y="10" width="16" height="70" fill="#1A1A2E"/>
+  <polygon points="116,10 140,50 140,10 156,10 156,50 180,10 196,10 196,80 180,80 180,30 156,70 140,70 116,30 116,80 100,80" fill="#1A1A2E"/>
+  <rect x="180" y="10" width="16" height="70" fill="#1A1A2E"/>
+  <!-- S base shape -->
+  <path d="M215,26 C215,17 223,10 240,10 L290,10 L290,26 L240,26 C235,26 232,28 232,32 C232,36 235,38 240,38 L275,38 C290,38 298,46 298,58 C298,70 290,80 275,80 L220,80 L220,64 L275,64 C280,64 282,62 282,58 C282,54 280,52 275,52 L240,52 C223,52 215,44 215,32 Z" fill="#1A1A2E"/>
+  <!-- Red diagonal slash through S area -->
+  <polygon points="262,6 278,6 248,84 232,84" fill="#E31E24"/>
+  <!-- Subtitle -->
+  <text x="10" y="96" font-family="Arial, sans-serif" font-size="10" font-weight="400" letter-spacing="3" fill="#6B7280">TRADE MANAGEMENT SOLUTIONS</text>
+</svg>
